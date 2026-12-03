@@ -55,7 +55,7 @@ External links found in a publication's own title are also collected
 URLTeam project -- see `bibbasecore.extract_outlinks()`). ArchiveTeam's
 real, official `*-grab` projects feed these into the URLs project
 automatically, at archive time, via a live backfeed API
-(`POST https://legacy-api.arpa.li/backfeed/legacy/<key>`, confirmed
+(`POST https://v1.api.tracker.archiveteam.org/backfeed/legacy/<key>`, confirmed
 directly from `deviantart-grab`/`reddit-grab`/`subscene-grab`/
 `bufftoon-grab`/`youtube-grab`'s own source) -- this pipeline implements
 the identical mechanism (`warcutil.submit_backfeed()`, wired in via
