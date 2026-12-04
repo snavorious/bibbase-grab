@@ -297,5 +297,17 @@ def main():
     print("test_core: all assertions passed")
 
 
+
+
+def test_ssrf_blocks_reserved_ips():
+    for bad_url in ("http://127.0.0.1/secret", "http://169.254.169.254/latest/meta-data/",
+                    "http://10.0.0.1/x.pdf", "http://localhost:8080/a.pdf", "file:///etc/passwd"):
+        try:
+            bibbasecore._check_public_url(bad_url)
+            raise AssertionError("SSRF allowed: %s" % bad_url)
+        except ValueError:
+            pass
+    print("test_core: SSRF guard blocks loopback, metadata, RFC1918, localhost, and file://")
+
 if __name__ == "__main__":
     main()

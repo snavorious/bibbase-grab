@@ -74,10 +74,49 @@ import warcutil
 BASE = "https://bibbase.org"
 _OUTLINK_RE = re.compile(r'https?://[^\s<>"\')\]]+')
 UA = ("Mozilla/5.0 (compatible; bibbase-grab/1.0; "
-     "+https://github.com/kanuvutiq/bibbase-grab)")
+     "+https://github.com/snavorious/bibbase-grab)")
 
 PUBLICATION_URL_FMT = BASE + "/network/publication/%s"
 HYDRATION_MARKER = 'id="hydrationData">'
+
+
+import ipaddress as _ipaddress
+import socket as _socket
+
+
+def _is_reserved_ip(ip_str):
+    try:
+        addr = _ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    return (addr.is_private or addr.is_loopback or addr.is_link_local
+            or addr.is_multicast or addr.is_reserved or addr.is_unspecified)
+
+
+def _check_public_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Unsupported URL scheme or host: %r" % url)
+    host = parsed.hostname
+    if host.lower() in ("localhost", "localhost.localdomain") or host.lower().endswith(".local"):
+        raise ValueError("Blocked reserved host: %s" % host)
+    try:
+        _ipaddress.ip_address(host)
+        if _is_reserved_ip(host):
+            raise ValueError("Blocked reserved IP: %s" % host)
+        return
+    except ValueError as exc:
+        if "Blocked reserved" in str(exc):
+            raise
+    try:
+        for res in _socket.getaddrinfo(host, None):
+            ip = res[4][0]
+            if _is_reserved_ip(ip):
+                raise ValueError("Blocked reserved IP %s for %s" % (ip, host))
+    except _socket.gaierror:
+        pass
 
 
 def http_get(url, headers=None, retries=4, timeout=60, backoff=3.0):
@@ -95,6 +134,7 @@ def http_get(url, headers=None, retries=4, timeout=60, backoff=3.0):
     request_headers = ([("Host", parsed.netloc)] + list(hdrs.items())
                        + [("Accept-Encoding", "identity"), ("Connection", "close")])
 
+    _check_public_url(url)
     last_exc = None
     for attempt in range(retries):
         try:
@@ -136,6 +176,9 @@ def http_get(url, headers=None, retries=4, timeout=60, backoff=3.0):
                 ctype = hd["Content-Type"]
                 text = (body.decode("utf-8", "replace")
                        if "text" in ctype or "html" in ctype else None)
+                if (status == 429 or status >= 500) and attempt + 1 < retries:
+                    time.sleep(backoff * (attempt + 1))
+                    continue
                 return status, body, hd, text
         except (urllib.error.URLError, TimeoutError, OSError,
                http.client.HTTPException) as exc:
@@ -298,6 +341,7 @@ def archive_publication(slug, out_dir=None, warc=None, delay=0.0, log=print):
         if delay:
             time.sleep(delay)
         try:
+            _check_public_url(url)
             fstatus, fbody, fhdrs, _ftext = http_get(url)
         except Exception as exc:
             rec["files"].append({"label": label, "url": url, "status":
